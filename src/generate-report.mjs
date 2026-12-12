@@ -2,7 +2,35 @@ import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 
 const API_BASE = process.env.NVIDIA_API_BASE || "https://integrate.api.nvidia.com/v1";
-const MODELS = ["nvidia/nemotron-3-super-120b-a12b", "nvidia/nemotron-3-nano-30b-a3b"];
+const MODELS = [
+  "openai/gpt-oss-120b",
+  "deepseek-ai/deepseek-v3.2",
+  "moonshotai/kimi-k2-instruct",
+  "meta/llama-3.3-70b-instruct",
+];
+
+async function availableModels(apiKey) {
+  try {
+    const response = await fetch(`${API_BASE}/models`, {
+      headers: { Authorization: `Bearer ${apiKey}` },
+      signal: AbortSignal.timeout(10000),
+    });
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    const ids = (await response.json()).data.map(m => m.id);
+    const candidates = MODELS.filter(id => ids.includes(id));
+    // Include newer hosted text models when the preferred versions retire.
+    const alternatives = ids.filter(id =>
+      /^(nvidia\/nemotron-|moonshotai\/kimi-k|deepseek-ai\/deepseek-v|qwen\/qwen|openai\/gpt-oss-)/i.test(id) &&
+      !/embed|rerank|guard|safety|vision|audio|code|reward|parse|vl-|omni|reasoning|thinking|math/i.test(id) &&
+      /instruct|super|ultra|kimi-k|deepseek-v|gpt-oss/i.test(id)
+    );
+    const models = [...new Set([...candidates, ...alternatives])];
+    if (models.length) return models.slice(0, 5);
+  } catch (e) {
+    console.error(`[WARN] Model discovery failed: ${e.message}`);
+  }
+  return MODELS;
+}
 const TIMEOUT_MS = 480_000;
 
 const SYSTEM_PROMPT = `你是 GHB（gamma-hydroxybutyrate）成癮研究領域的資深研究員與科學傳播者。你的任務是：
@@ -62,7 +90,6 @@ async function callNvidia(apiKey, model, messages) {
       top_p: 0.95,
       max_tokens: 16384,
       stream: false,
-      chat_template_kwargs: { enable_thinking: false },
     }),
     signal: AbortSignal.timeout(TIMEOUT_MS),
   });
@@ -136,7 +163,7 @@ ${papersText}
     { role: "user", content: prompt },
   ];
 
-  for (const model of MODELS) {
+  for (const model of await availableModels(apiKey)) {
     for (let attempt = 0; attempt < 3; attempt++) {
       try {
         console.error(`[INFO] Trying ${model} (attempt ${attempt + 1})...`);
@@ -148,7 +175,11 @@ ${papersText}
         result._model = model;
         return result;
       } catch (e) {
-        if (e.message.includes("429") || e.message.includes("rate")) {
+        if (/^HTTP (404|410):/.test(e.message)) {
+          console.error(`[WARN] ${model} unavailable, switching models`);
+          break;
+        }
+        if (e.message.startsWith("HTTP 429:")) {
           const wait = 60 * (attempt + 1);
           console.error(`[WARN] Rate limited, waiting ${wait}s...`);
           await new Promise((r) => setTimeout(r, wait * 1000));
@@ -181,7 +212,7 @@ function generateHtml(analysis) {
   const allPapers = analysis.all_papers || [];
   const keywords = analysis.keywords || [];
   const topicDist = analysis.topic_distribution || {};
-  const usedModel = analysis._model || MODELS[0];
+  const usedModel = escapeHtml(analysis._model || "未使用");
   const totalCount = topPicks.length + allPapers.length;
 
   const topPicksHtml = topPicks
@@ -334,7 +365,7 @@ function generateHtml(analysis) {
       <div class="header-meta">
         <span class="badge badge-date">📅 ${dateDisplay}</span>
         <span class="badge badge-count">📊 ${totalCount} 篇文獻</span>
-        <span class="badge badge-source">Powered by PubMed + NVIDIA Nemotron</span>
+        <span class="badge badge-source">Powered by PubMed + NVIDIA</span>
       </div>
     </div>
   </header>

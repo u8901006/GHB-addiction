@@ -3,7 +3,7 @@ import { resolve } from "node:path";
 
 const docsDir = resolve("docs");
 
-const WEEKDAYS = ["一", "二", "三", "四", "五", "六", "日"];
+const WEEKDAYS = ["日", "一", "二", "三", "四", "五", "六"];
 
 function formatDate(date) {
   const [y, m, d] = date.split("-").map(Number);

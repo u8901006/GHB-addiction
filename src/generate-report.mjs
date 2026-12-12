@@ -208,8 +208,16 @@ function generateHtml(analysis) {
   const dp = dateStr.split("-");
   const dateDisplay = dp.length === 3 ? `${dp[0]}年${parseInt(dp[1])}月${parseInt(dp[2])}日` : dateStr;
   const summary = escapeHtml(analysis.market_summary || "");
-  const topPicks = analysis.top_picks || [];
-  const allPapers = analysis.all_papers || [];
+  const seen = new Set();
+  function firstOccurrence(paper) {
+    const id = paper.url?.match(/pubmed\.ncbi\.nlm\.nih\.gov\/(\d+)/i)?.[1];
+    if (!id) return true;
+    if (seen.has(id)) return false;
+    seen.add(id);
+    return true;
+  }
+  const topPicks = (analysis.top_picks || []).filter(firstOccurrence);
+  const allPapers = (analysis.all_papers || []).filter(firstOccurrence);
   const keywords = analysis.keywords || [];
   const topicDist = analysis.topic_distribution || {};
   const usedModel = escapeHtml(analysis._model || "未使用");

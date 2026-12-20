@@ -3,6 +3,8 @@ import { dirname, resolve } from "node:path";
 
 const API_BASE = process.env.NVIDIA_API_BASE || "https://integrate.api.nvidia.com/v1";
 const MODELS = [
+  "nvidia/nemotron-3.5-lightning-30b-a3b",
+  "nvidia/nemotron-3-ultra-550b-a55b",
   "openai/gpt-oss-120b",
   "deepseek-ai/deepseek-v3.2",
   "moonshotai/kimi-k2-instruct",
